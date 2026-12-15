@@ -197,6 +197,158 @@ CompareResult CompareImages(QStringList& result, const ImageHashItems& lhs, cons
 	return compareResult;
 }
 
+class BookHasher final : public AbstractBookHasher
+{
+private: // IBookHasher
+	BookHashItem GetHash(const QString& archivesFolder, QString folder, const QString& file) const override
+	{
+		try
+		{
+			QCryptographicHash md5 { QCryptographicHash::Md5 };
+			auto               bookHashItem = BookHashItemProvider(archivesFolder, std::move(folder)).Get(file);
+			ParseBookHash(bookHashItem, md5);
+			bookHashItem.body.clear();
+			return bookHashItem;
+		}
+		catch (const std::exception& ex)
+		{
+			PLOGE << ex.what();
+		}
+
+		return {};
+	}
+
+	BookHashItem GetHash(DB::IDatabase& db, const QString& folder, const QString& file) const override
+	{
+		return ParseDbHash(db, folder, file);
+	}
+
+	QByteArray Serialize(const BookHashItem& bookHashItem) const override
+	{
+		QJsonArray images;
+		for (const auto& image : bookHashItem.images)
+			images.append(
+				QJsonObject {
+					{ KEY_ID, image.file },
+					{ KEY_HASH, image.hash },
+					{ KEY_PHASH, QString("%1").arg(image.pHash, 16, 16, QChar { '0' }) },
+			}
+			);
+
+		QJsonArray histogram;
+		for (const auto& [count, word] : bookHashItem.parseResult.hashValues)
+			histogram.append(
+				QJsonObject {
+					{ KEY_COUNT, static_cast<int>(count) },
+					{  KEY_WORD,                    word },
+			}
+			);
+		QJsonObject obj {
+			{ KEY_FOLDER, bookHashItem.folder },
+			{ KEY_FILE, bookHashItem.file },
+			{ KEY_ID, bookHashItem.parseResult.id },
+			{ KEY_HASH, bookHashItem.parseResult.hashText },
+			{ KEY_SIM_HASH, QString("%1").arg(bookHashItem.parseResult.simHash, 16, 16, QChar { '0' }) },
+			{ KEY_TITLE, bookHashItem.parseResult.title },
+			{ KEY_HISTOGRAM, std::move(histogram) },
+		};
+		if (!bookHashItem.cover.hash.isEmpty())
+			obj.insert(
+				KEY_COVER,
+				QJsonObject {
+					{ KEY_HASH, bookHashItem.cover.hash },
+					{ KEY_PHASH, QString("%1").arg(bookHashItem.cover.pHash, 16, 16, QChar { '0' }) },
+					{ KEY_PHASH2, QString("%1").arg(bookHashItem.cover.pHash2, 16, 16, QChar { '0' }) },
+			}
+			);
+		if (!images.isEmpty())
+			obj.insert(KEY_IMAGES, std::move(images));
+
+		return QJsonDocument(obj).toJson(QJsonDocument::Compact);
+	}
+
+	BookHashItem Deserialize(const QByteArray& bytes) const override
+	{
+		QJsonParseError jsonParseError;
+		auto            doc = QJsonDocument::fromJson(bytes, &jsonParseError);
+		if (jsonParseError.error != QJsonParseError::NoError)
+		{
+			PLOGE << jsonParseError.errorString() << ":\n" << QString::fromUtf8(bytes);
+			return {};
+		}
+
+		if (!doc.isObject())
+		{
+			PLOGE << "doc must be an object:\n" << QString::fromUtf8(bytes);
+			return {};
+		}
+
+		const auto obj = doc.object();
+
+		return {
+			.folder = obj.value(KEY_FOLDER).toString(),
+			.file   = obj.value(KEY_FILE).toString(),
+			.cover  = [&]() -> ImageHashItem {
+				const auto value = obj.value(KEY_COVER);
+				if (value.isNull() || !value.isObject())
+					return {};
+
+				const auto object = value.toObject();
+				return ImageHashItem { .hash   = object.value(KEY_HASH).toString(),
+				                       .pHash  = object.value(KEY_PHASH).toString().toULongLong(nullptr, 16),
+				                       .pHash2 = object.value(KEY_PHASH2).toString().toULongLong(nullptr, 16) };
+											  }
+                  (),
+			.images = [&]() -> ImageHashItems {
+				const auto value = obj.value(KEY_IMAGES);
+				if (value.isNull() || !value.isArray())
+					return {};
+
+				return value.toArray() | std::views::transform([](const auto& item) {
+						   const auto imageObj = item.toObject();
+						   return ImageHashItem { .file  = imageObj.value(KEY_ID).toString(),
+						                          .hash  = imageObj.value(KEY_HASH).toString(),
+						                          .pHash = imageObj.value(KEY_PHASH).toString().toULongLong(nullptr, 16) };
+					   })
+			         | std::ranges::to<ImageHashItems>();
+											  }
+                  (),
+			.parseResult = { .id         = obj.value(KEY_ID).toString(),
+			                                  .title      = obj.value(KEY_TITLE).toString(),
+			                                  .hashText   = obj.value(KEY_HASH).toString(),
+			                                  .hashValues = [&]() -> TextHistogram {
+								 const auto histogramValue = obj.value(KEY_HISTOGRAM);
+								 if (histogramValue.isNull() || !histogramValue.isArray())
+									 return {};
+								 return histogramValue.toArray() | std::views::transform([](const auto& item) {
+											const auto word = item.toObject();
+											return std::make_pair(word.value(KEY_COUNT).toInt(), word.value(KEY_WORD).toString());
+										})
+			                          | std::ranges::to<TextHistogram>();
+							 }(),
+			                                  .simHash = obj.value(KEY_SIM_HASH).toString().toULongLong(nullptr, 16) }
+		};
+	}
+
+	QStringList Compare(const BookHashItem& lhs, const BookHashItem& rhs) const override
+	{
+		QStringList result { QString("%1/%2 vs %3/%4:").arg(lhs.folder, lhs.file, rhs.folder, rhs.file) };
+
+		auto compareResult  = CompareTexts(result, lhs.parseResult, rhs.parseResult);
+		compareResult      |= CompareImages(result, lhs.images, rhs.images);
+
+		result
+		    << (compareResult == CompareResult::None                         ? "books are the same"
+		        : compareResult == CompareResult::Images                     ? "books are probably the same"
+		        : (compareResult & CompareResult::All) == CompareResult::All ? "books are different"
+		        : !!(compareResult | CompareResult::Left)                    ? QString("left%1 includes right").arg(!!(compareResult | CompareResult::Images) ? " probably" : "")
+		        : !!(compareResult | CompareResult::Right)                   ? QString("right%1 includes left").arg(!!(compareResult | CompareResult::Images) ? " probably" : "")
+		                                                                     : (assert(false && "bad logic"), "wtf"));
+
+		return result;
+	}
+};
+
 } // namespace
 
 struct BookHashItemProvider::Impl
@@ -260,29 +412,6 @@ BookHashItem BookHashItemProvider::Get(const QString& file) const
 
 namespace HomeCompa::Util {
 
-BookHashItem GetHash(const QString& archivesFolder, QString folder, const QString& file)
-{
-	try
-	{
-		QCryptographicHash md5 { QCryptographicHash::Md5 };
-		auto               bookHashItem = BookHashItemProvider(archivesFolder, std::move(folder)).Get(file);
-		ParseBookHash(bookHashItem, md5);
-		bookHashItem.body.clear();
-		return bookHashItem;
-	}
-	catch (const std::exception& ex)
-	{
-		PLOGE << ex.what();
-	}
-
-	return {};
-}
-
-BookHashItem GetHash(DB::IDatabase& db, const QString& folder, const QString& file)
-{
-	return ParseDbHash(db, folder, file);
-}
-
 std::ostream& operator<<(std::ostream& stream, const BookHashItem& bookHashItem)
 {
 	auto result = QStringList() << QString("%1/%2, %3").arg(bookHashItem.folder, bookHashItem.file, bookHashItem.parseResult.title) << QString("full hash: %1").arg(bookHashItem.parseResult.id)
@@ -299,127 +428,9 @@ std::ostream& operator<<(std::ostream& stream, const BookHashItem& bookHashItem)
 	return stream << result.join('\n').toStdString();
 }
 
-QByteArray Serialize(const BookHashItem& bookHashItem)
+std::unique_ptr<AbstractBookHasher> CreateBookHasher()
 {
-	QJsonArray images;
-	for (const auto& image : bookHashItem.images)
-		images.append(
-			QJsonObject {
-				{ KEY_ID, image.file },
-				{ KEY_HASH, image.hash },
-				{ KEY_PHASH, QString("%1").arg(image.pHash, 16, 16, QChar { '0' }) },
-		}
-		);
-
-	QJsonArray histogram;
-	for (const auto& [count, word] : bookHashItem.parseResult.hashValues)
-		histogram.append(
-			QJsonObject {
-				{ KEY_COUNT, static_cast<int>(count) },
-				{  KEY_WORD,                    word },
-		}
-		);
-	QJsonObject obj {
-		{ KEY_FOLDER, bookHashItem.folder },
-		{ KEY_FILE, bookHashItem.file },
-		{ KEY_ID, bookHashItem.parseResult.id },
-		{ KEY_HASH, bookHashItem.parseResult.hashText },
-		{ KEY_SIM_HASH, QString("%1").arg(bookHashItem.parseResult.simHash, 16, 16, QChar { '0' }) },
-		{ KEY_TITLE, bookHashItem.parseResult.title },
-		{ KEY_HISTOGRAM, std::move(histogram) },
-	};
-	if (!bookHashItem.cover.hash.isEmpty())
-		obj.insert(
-			KEY_COVER,
-			QJsonObject {
-				{ KEY_HASH, bookHashItem.cover.hash },
-				{ KEY_PHASH, QString("%1").arg(bookHashItem.cover.pHash, 16, 16, QChar { '0' }) },
-				{ KEY_PHASH2, QString("%1").arg(bookHashItem.cover.pHash2, 16, 16, QChar { '0' }) },
-		}
-		);
-	if (!images.isEmpty())
-		obj.insert(KEY_IMAGES, std::move(images));
-
-	return QJsonDocument(obj).toJson(QJsonDocument::Compact);
-}
-
-BookHashItem Deserialize(const QByteArray& bytes)
-{
-	QJsonParseError jsonParseError;
-	auto            doc = QJsonDocument::fromJson(bytes, &jsonParseError);
-	if (jsonParseError.error != QJsonParseError::NoError)
-	{
-		PLOGE << jsonParseError.errorString() << ":\n" << QString::fromUtf8(bytes);
-		return {};
-	}
-
-	if (!doc.isObject())
-	{
-		PLOGE << "doc must be an object:\n" << QString::fromUtf8(bytes);
-		return {};
-	}
-
-	const auto obj = doc.object();
-
-	return {
-		.folder = obj.value(KEY_FOLDER).toString(),
-		.file   = obj.value(KEY_FILE).toString(),
-		.cover  = [&]() -> ImageHashItem {
-			const auto value = obj.value(KEY_COVER);
-			if (value.isNull() || !value.isObject())
-				return {};
-
-			const auto object = value.toObject();
-			return ImageHashItem { .hash   = object.value(KEY_HASH).toString(),
-			                       .pHash  = object.value(KEY_PHASH).toString().toULongLong(nullptr, 16),
-			                       .pHash2 = object.value(KEY_PHASH2).toString().toULongLong(nullptr, 16) };
-										  }
-              (),
-		.images = [&]() -> ImageHashItems {
-			const auto value = obj.value(KEY_IMAGES);
-			if (value.isNull() || !value.isArray())
-				return {};
-
-			return value.toArray() | std::views::transform([](const auto& item) {
-					   const auto imageObj = item.toObject();
-					   return ImageHashItem { .file = imageObj.value(KEY_ID).toString(), .hash = imageObj.value(KEY_HASH).toString(), .pHash = imageObj.value(KEY_PHASH).toString().toULongLong(nullptr, 16) };
-				   })
-		         | std::ranges::to<ImageHashItems>();
-										  }
-              (),
-		.parseResult = { .id         = obj.value(KEY_ID).toString(),
-		                                  .title      = obj.value(KEY_TITLE).toString(),
-		                                  .hashText   = obj.value(KEY_HASH).toString(),
-		                                  .hashValues = [&]() -> TextHistogram {
-							 const auto histogramValue = obj.value(KEY_HISTOGRAM);
-							 if (histogramValue.isNull() || !histogramValue.isArray())
-								 return {};
-							 return histogramValue.toArray() | std::views::transform([](const auto& item) {
-										const auto word = item.toObject();
-										return std::make_pair(word.value(KEY_COUNT).toInt(), word.value(KEY_WORD).toString());
-									})
-		                          | std::ranges::to<TextHistogram>();
-						 }(),
-		                                  .simHash = obj.value(KEY_SIM_HASH).toString().toULongLong(nullptr, 16) }
-	};
-}
-
-QStringList Compare(const BookHashItem& lhs, const BookHashItem& rhs)
-{
-	QStringList result { QString("%1/%2 vs %3/%4:").arg(lhs.folder, lhs.file, rhs.folder, rhs.file) };
-
-	auto compareResult  = CompareTexts(result, lhs.parseResult, rhs.parseResult);
-	compareResult      |= CompareImages(result, lhs.images, rhs.images);
-
-	result
-	    << (compareResult == CompareResult::None                         ? "books are the same"
-	        : compareResult == CompareResult::Images                     ? "books are probably the same"
-	        : (compareResult & CompareResult::All) == CompareResult::All ? "books are different"
-	        : !!(compareResult | CompareResult::Left)                    ? QString("left%1 includes right").arg(!!(compareResult | CompareResult::Images) ? " probably" : "")
-	        : !!(compareResult | CompareResult::Right)                   ? QString("right%1 includes left").arg(!!(compareResult | CompareResult::Images) ? " probably" : "")
-	                                                                     : (assert(false && "bad logic"), "wtf"));
-
-	return result;
+	return std::make_unique<BookHasher>();
 }
 
 } // namespace HomeCompa::Util

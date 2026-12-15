@@ -79,11 +79,24 @@ private:
 	PropagateConstPtr<Impl> m_impl;
 };
 
-UTIL_EXPORT BookHashItem GetHash(const QString& archivesFolder, QString folder, const QString& file);
-UTIL_EXPORT BookHashItem GetHash(DB::IDatabase& db, const QString& folder, const QString& file);
 UTIL_EXPORT std::ostream& operator<<(std::ostream& stream, const BookHashItem& bookHashItem);
-UTIL_EXPORT QByteArray    Serialize(const BookHashItem& bookHashItem);
-UTIL_EXPORT BookHashItem  Deserialize(const QByteArray& bytes);
-UTIL_EXPORT QStringList   Compare(const BookHashItem& lhs, const BookHashItem& rhs);
+
+class IBookHasher // NOLINT(cppcoreguidelines-special-member-functions)
+{
+public:
+	virtual ~IBookHasher() = default;
+
+	virtual BookHashItem GetHash(const QString& archivesFolder, QString folder, const QString& file) const = 0;
+	virtual BookHashItem GetHash(DB::IDatabase& db, const QString& folder, const QString& file) const      = 0;
+	virtual QByteArray   Serialize(const BookHashItem& bookHashItem) const                                 = 0;
+	virtual BookHashItem Deserialize(const QByteArray& bytes) const                                        = 0;
+	virtual QStringList  Compare(const BookHashItem& lhs, const BookHashItem& rhs) const                   = 0;
+};
+
+class AbstractBookHasher : public IBookHasher
+{
+};
+
+UTIL_EXPORT std::unique_ptr<AbstractBookHasher> CreateBookHasher();
 
 } // namespace HomeCompa::Util
