@@ -18,9 +18,9 @@ constexpr InstallerDescription MODES[] {
 #undef INSTALLER_MODE_ITEM
 };
 
-const InstallerDescription& GetDefaultInstallerDescription()
+const InstallerDescription& GetDefaultInstallerDescription(const Platform::IPlatformUtilProvider& platformUtilProvider)
 {
-	const auto it = std::ranges::find(MODES, Platform::GetDefaultInstallerSuffix(), [&](const auto& item) {
+	const auto it = std::ranges::find(MODES, platformUtilProvider.GetDefaultInstallerSuffix(), [&](const auto& item) {
 		return item.ext;
 	});
 	assert(it != std::end(MODES));
@@ -33,17 +33,19 @@ const InstallerDescription& GetDefaultInstallerDescription()
 
 const InstallerDescription& GetInstallerDescription()
 {
+	Platform::PlatformUtilProvider platformUtilProvider;
+
 	const auto fileNamePortable = QString("%1/installer_mode").arg(QCoreApplication::applicationDirPath());
 	QFile      file(QString("%1/installer_mode").arg(QCoreApplication::applicationDirPath()));
 	if (!file.open(QIODevice::ReadOnly))
-		return GetDefaultInstallerDescription();
+		return GetDefaultInstallerDescription(platformUtilProvider);
 
 	const auto bytes = QString::fromUtf8(file.readAll());
 	PLOGD << "Installer mode: " << bytes;
 	const auto it = std::ranges::find_if(MODES, [&](const auto& item) {
 		return bytes.startsWith(item.name, Qt::CaseInsensitive);
 	});
-	return it != std::end(MODES) ? *it : GetDefaultInstallerDescription();
+	return it != std::end(MODES) ? *it : GetDefaultInstallerDescription(platformUtilProvider);
 }
 
 } // namespace HomeCompa::Util

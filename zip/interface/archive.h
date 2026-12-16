@@ -19,10 +19,10 @@ namespace HomeCompa::ZipDetails {
 
 class IFile;
 
-class IZip // NOLINT(cppcoreguidelines-special-member-functions)
+class IArchive // NOLINT(cppcoreguidelines-special-member-functions)
 {
 public:
-	virtual ~IZip()                                                                    = default;
+	virtual ~IArchive()                                                                = default;
 	[[nodiscard]] virtual QStringList      GetFileNameList() const                     = 0;
 	[[nodiscard]] virtual size_t           GetFileSize(const QString& filename) const  = 0;
 	[[nodiscard]] virtual const QDateTime& GetFileTime(const QString& filename) const  = 0;

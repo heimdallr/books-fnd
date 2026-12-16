@@ -1,8 +1,8 @@
 #pragma once
 
-class Stream;
-
 namespace HomeCompa::ZipDetails {
+
+class Stream;
 
 class IFile
 {

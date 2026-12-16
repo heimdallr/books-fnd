@@ -19,9 +19,9 @@
 #include "bit7z/bitformat.hpp"
 #include "bit7z/bitpropvariant.hpp"
 #include "platform/StrUtil.h"
+#include "zip/interface/archive.h"
 #include "zip/interface/file.h"
 #include "zip/interface/format.h"
-#include "zip/interface/zip.h"
 
 #include "FileItem.h"
 #include "QtTypes.h"
@@ -149,7 +149,7 @@ FileStorage CreateFileList(const bit7z::BitInputArchive& archive)
 	return result;
 }
 
-class ZipImpl : public IZip
+class ZipImpl : public IArchive
 {
 protected:
 	explicit ZipImpl(std::shared_ptr<ProgressCallback> progress)
@@ -157,7 +157,7 @@ protected:
 	{
 	}
 
-private: // IZip
+private: // IArchive
 	void SetProperty(const PropertyId /*id*/, QVariant /*value*/) override
 	{
 		assert(false && "Cannot set properties with reader");
@@ -248,7 +248,7 @@ protected:
 		});
 	}
 
-private: // IZip
+private: // IArchive
 	std::unique_ptr<IFile> Read(const QString& filename) const override
 	{
 		return File::Read(*m_ctx, m_files.GetFile(filename));
@@ -376,7 +376,7 @@ protected:
 		});
 	}
 
-private: // IZip
+private: // IArchive
 	void SetProperty(const PropertyId id, QVariant value) override
 	{
 		m_properties[id] = std::move(value);
@@ -457,7 +457,7 @@ public:
 		UpdateFileList();
 	}
 
-private: // IZip
+private: // IArchive
 	bool Write(const IZipFileProvider& zipFileProvider) override
 	{
 		AddFiles(zipFileProvider);
@@ -538,7 +538,7 @@ public:
 		SetCallbacks();
 	}
 
-private: // IZip
+private: // IArchive
 	bool Write(const IZipFileProvider& zipFileProvider) override
 	{
 		AddFiles(zipFileProvider);
@@ -556,22 +556,22 @@ private:
 
 } // namespace
 
-std::unique_ptr<IZip> Archive::CreateReader(const QString& filename, std::shared_ptr<ProgressCallback> progress)
+std::unique_ptr<IArchive> Archive::CreateReader(const QString& filename, std::shared_ptr<ProgressCallback> progress)
 {
 	return std::make_unique<ReaderFile>(filename, std::move(progress));
 }
 
-std::unique_ptr<IZip> Archive::CreateReaderStream(QIODevice& stream, std::shared_ptr<ProgressCallback> progress)
+std::unique_ptr<IArchive> Archive::CreateReaderStream(QIODevice& stream, std::shared_ptr<ProgressCallback> progress)
 {
 	return std::make_unique<ReaderStream>(stream, std::move(progress));
 }
 
-std::unique_ptr<IZip> Archive::CreateWriter(const QString& filename, const Format format, std::shared_ptr<ProgressCallback> progress, bool appendMode)
+std::unique_ptr<IArchive> Archive::CreateWriter(const QString& filename, const Format format, std::shared_ptr<ProgressCallback> progress, bool appendMode)
 {
 	return std::make_unique<WriterFile>(filename, format, std::move(progress), appendMode);
 }
 
-std::unique_ptr<IZip> Archive::CreateWriterStream(QIODevice& stream, Format format, std::shared_ptr<ProgressCallback> progress)
+std::unique_ptr<IArchive> Archive::CreateWriterStream(QIODevice& stream, Format format, std::shared_ptr<ProgressCallback> progress)
 {
 	return std::make_unique<WriterStream>(stream, format, std::move(progress));
 }

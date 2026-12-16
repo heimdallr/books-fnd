@@ -493,10 +493,18 @@ constexpr std::pair<const char*, ExportPrepares> EXPORT_PREPARERS[] {
 #undef ITEM
 };
 
-QByteArray PrepareToExportImpl(QIODevice& stream, const QString& folder, const QString& fileName, const ISettings& settings, QString encoding, std::unique_ptr<const ExtractedBook> metadataReplacement)
+QByteArray PrepareToExportImpl(
+	const ImageRestorer&                 imageRestorer,
+	QIODevice&                           stream,
+	const QString&                       folder,
+	const QString&                       fileName,
+	const ISettings&                     settings,
+	QString                              encoding,
+	std::unique_ptr<const ExtractedBook> metadataReplacement
+)
 {
 	Covers covers;
-	ExtractBookImages(folder, fileName, settings, [&covers](QString name, const bool isCover, QByteArray body) {
+	imageRestorer.ExtractBookImages(folder, fileName, settings, [&covers](QString name, const bool isCover, QByteArray body) {
 		covers.try_emplace(std::move(name), std::make_pair(isCover, std::move(body)));
 		return false;
 	});
@@ -524,7 +532,7 @@ QByteArray PrepareToExportImpl(QIODevice& stream, const QString& folder, const Q
 	return stream.readAll();
 }
 
-bool ParseCover(const QString& folder, const QString& fileName, const ExtractBookImagesCallback& callback, bool& stop)
+bool ParseCover(const QString& folder, const QString& fileName, const IImageRestorer::ExtractBookImagesCallback& callback, bool& stop)
 {
 	if (!QFile::exists(folder))
 		return false;
@@ -541,7 +549,7 @@ bool ParseCover(const QString& folder, const QString& fileName, const ExtractBoo
 	return true;
 }
 
-void ParseImages(const QString& folder, const QString& fileName, const ExtractBookImagesCallback& callback)
+void ParseImages(const QString& folder, const QString& fileName, const IImageRestorer::ExtractBookImagesCallback& callback)
 {
 	if (!QFile::exists(folder))
 		return;
@@ -568,7 +576,7 @@ void ParseImages(const QString& folder, const QString& fileName, const ExtractBo
 
 constexpr const char* EXTENSIONS[] { "zip", "7z" };
 
-void ExtractBookImagesCoverImpl(const QFileInfo& fileInfo, const QString& fileName, const ExtractBookImagesCallback& callback, const ISettings& settings)
+void ExtractBookImagesCoverImpl(const QFileInfo& fileInfo, const QString& fileName, const IImageRestorer::ExtractBookImagesCallback& callback, const ISettings& settings)
 {
 	if (settings.Get(Export::REMOVE_COVER_KEY, false))
 		return;
@@ -583,7 +591,7 @@ void ExtractBookImagesCoverImpl(const QFileInfo& fileInfo, const QString& fileNa
 	}
 }
 
-void ExtractBookImagesImagesImpl(const QFileInfo& fileInfo, const QString& fileName, const ExtractBookImagesCallback& callback, const ISettings& settings)
+void ExtractBookImagesImagesImpl(const QFileInfo& fileInfo, const QString& fileName, const IImageRestorer::ExtractBookImagesCallback& callback, const ISettings& settings)
 {
 	if (settings.Get(Export::REMOVE_IMAGES_KEY, false))
 		return;
@@ -601,12 +609,13 @@ void ExtractBookImagesImagesImpl(const QFileInfo& fileInfo, const QString& fileN
 
 namespace HomeCompa::Util {
 
-QByteArray PrepareToExport(QIODevice& input, const QString& folder, const QString& fileName, const ISettings& settings, QString encoding, std::unique_ptr<const ExtractedBook> metadataReplacement)
+QByteArray
+ImageRestorer::PrepareToExport(QIODevice& input, const QString& folder, const QString& fileName, const ISettings& settings, QString encoding, std::unique_ptr<const ExtractedBook> metadataReplacement) const
 {
-	return PrepareToExportImpl(input, folder, fileName, settings, std::move(encoding), std::move(metadataReplacement));
+	return PrepareToExportImpl(*this, input, folder, fileName, settings, std::move(encoding), std::move(metadataReplacement));
 }
 
-void ExtractBookImages(const QString& folder, const QString& fileName, const ISettings& settings, const ExtractBookImagesCallback& callback)
+void ImageRestorer::ExtractBookImages(const QString& folder, const QString& fileName, const ISettings& settings, const ExtractBookImagesCallback& callback) const
 {
 	const QFileInfo fileInfo(folder);
 	ExtractBookImagesCoverImpl(fileInfo, fileName, callback, settings);

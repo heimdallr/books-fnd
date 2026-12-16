@@ -11,8 +11,8 @@
 #include "fnd/memory.h"
 
 #include "impl/archive.h"
+#include "zip/interface/archive.h"
 #include "zip/interface/file.h"
-#include "zip/interface/zip.h"
 
 #include "log.h"
 
@@ -230,7 +230,7 @@ public:
 	}
 
 private:
-	PropagateConstPtr<IZip>  m_zip;
+	PropagateConstPtr<IArchive>  m_zip;
 	PropagateConstPtr<IFile> m_file;
 };
 
@@ -264,16 +264,16 @@ Zip::Zip(QIODevice& stream, Format format, std::shared_ptr<ProgressCallback> pro
 {
 }
 
-Zip::~Zip()                = default;
-Zip::Zip(Zip&&)            = default;
-Zip& Zip::operator=(Zip&&) = default;
+Zip::~Zip()                         = default;
+Zip::Zip(Zip&&) noexcept            = default;
+Zip& Zip::operator=(Zip&&) noexcept = default;
 
 void Zip::SetProperty(const PropertyId id, QVariant value)
 {
 	m_impl->SetProperty(id, std::move(value));
 }
 
-std::unique_ptr<Stream> Zip::Read(const QString& filename) const
+std::unique_ptr<IZip::Stream> Zip::Read(const QString& filename) const
 {
 	return m_impl->Read(filename);
 }

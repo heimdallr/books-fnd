@@ -15,7 +15,7 @@ class QDateTime;
 
 namespace HomeCompa {
 
-class ZIP_EXPORT Zip
+class IZip
 {
 public:
 	class ProgressCallback : public ZipDetails::ProgressCallback
@@ -23,12 +23,36 @@ public:
 	};
 
 	using Format            = ZipDetails::Format;
+	using Stream            = ZipDetails::Stream;
 	using PropertyId        = ZipDetails::PropertyId;
 	using CompressionLevel  = ZipDetails::CompressionLevel;
 	using CompressionMethod = ZipDetails::CompressionMethod;
 
 	static constexpr auto INVALID_INDEX = ZipDetails::INVALID_INDEX;
 
+public:
+	virtual ~IZip() = default;
+
+public:
+	[[nodiscard]] virtual QStringList      GetFileNameList() const                     = 0;
+	[[nodiscard]] virtual size_t           GetFileSize(const QString& filename) const  = 0;
+	[[nodiscard]] virtual const QDateTime& GetFileTime(const QString& filename) const  = 0;
+	[[nodiscard]] virtual size_t           GetFileIndex(const QString& filename) const = 0;
+
+	[[nodiscard]] virtual std::unique_ptr<Stream>                 Read(const QString& filename) const = 0;
+	[[nodiscard]] virtual std::unordered_map<QString, QByteArray> ReadAll() const                     = 0;
+
+	[[nodiscard]] virtual std::expected<void, QString> Test() const noexcept = 0;
+
+	virtual void SetProperty(PropertyId id, QVariant value)     = 0;
+	virtual bool Write(const IZipFileProvider& zipFileProvider) = 0;
+
+	virtual bool Remove(const std::vector<QString>& fileNames) = 0;
+};
+
+class ZIP_EXPORT Zip final : public IZip
+{
+public:
 	static Format  FormatFromString(const QString& str);
 	static QString FormatToString(Format format);
 
@@ -43,28 +67,28 @@ public:
 	explicit Zip(QIODevice& stream, std::shared_ptr<ProgressCallback> progress = {});
 	Zip(const QString& filename, Format format, bool appendMode = false, std::shared_ptr<ProgressCallback> progress = {});
 	Zip(QIODevice& stream, Format format, std::shared_ptr<ProgressCallback> progress = {});
-	~Zip();
+	~Zip() override;
 
-	[[nodiscard]] QStringList      GetFileNameList() const;
-	[[nodiscard]] size_t           GetFileSize(const QString& filename) const;
-	[[nodiscard]] const QDateTime& GetFileTime(const QString& filename) const;
-	[[nodiscard]] size_t           GetFileIndex(const QString& filename) const;
+	[[nodiscard]] QStringList      GetFileNameList() const override;
+	[[nodiscard]] size_t           GetFileSize(const QString& filename) const override;
+	[[nodiscard]] const QDateTime& GetFileTime(const QString& filename) const override;
+	[[nodiscard]] size_t           GetFileIndex(const QString& filename) const override;
 
-	[[nodiscard]] std::unique_ptr<Stream>                 Read(const QString& filename) const;
-	[[nodiscard]] std::unordered_map<QString, QByteArray> ReadAll() const;
+	[[nodiscard]] std::unique_ptr<Stream>                 Read(const QString& filename) const override;
+	[[nodiscard]] std::unordered_map<QString, QByteArray> ReadAll() const override;
 
-	[[nodiscard]] std::expected<void, QString> Test() const noexcept;
+	[[nodiscard]] std::expected<void, QString> Test() const noexcept override;
 
-	void SetProperty(PropertyId id, QVariant value);
-	bool Write(const IZipFileProvider& zipFileProvider);
+	void SetProperty(PropertyId id, QVariant value) override;
+	bool Write(const IZipFileProvider& zipFileProvider) override;
 
-	bool Remove(const std::vector<QString>& fileNames);
+	bool Remove(const std::vector<QString>& fileNames) override;
 
 public:
 	Zip(const Zip&) = delete;
-	Zip(Zip&&);
+	Zip(Zip&&) noexcept;
 	Zip& operator=(const Zip&) = delete;
-	Zip& operator=(Zip&&);
+	Zip& operator=(Zip&&) noexcept;
 
 private:
 	class Impl;
