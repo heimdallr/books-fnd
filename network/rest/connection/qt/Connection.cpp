@@ -60,8 +60,11 @@ IConnection::Headers Connection::GetPage(const std::string& page)
 		reply,
 		&QNetworkReply::readChannelFinished,
 		&m_impl->networkManager,
-		[&, reply]() {
+		[&, reply] {
 			const QByteArray rawData = reply->readAll();
+#ifndef NDEBUG
+			PLOGV << rawData;
+#endif
 
 			QJsonParseError error;
 			const auto      doc = QJsonDocument::fromJson(rawData, &error);

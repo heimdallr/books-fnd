@@ -5,7 +5,6 @@
 #include <QHash>
 #include <QString>
 
-#include "fnd/NonCopyMovable.h"
 #include "fnd/memory.h"
 
 #include "headers.h"
@@ -18,24 +17,21 @@ class QString;
 
 namespace HomeCompa::Network {
 
-class NETWORK_EXPORT Downloader
+class IDownloader // NOLINT(cppcoreguidelines-special-member-functions)
 {
-	NON_COPY_MOVABLE(Downloader)
-
 public:
 	using OnFinish   = std::function<void(size_t id, int code, const QString& message)>;
 	using OnProgress = std::function<void(int64_t bytesReceived, int64_t bytesTotal, bool& stopped)>;
 
 public:
-	Downloader();
-	~Downloader();
+	virtual ~IDownloader()                                                                                                               = default;
+	virtual size_t Download(const QString& url, QIODevice& io, OnFinish callback, OnProgress progress = {}, const Headers& headers = {}) = 0;
+};
 
+class AbstractDownloader : public IDownloader
+{
 public:
-	size_t Download(const QString& url, QIODevice& io, OnFinish callback, OnProgress progress = {}, const Headers& headers = {});
-
-private:
-	class Impl;
-	PropagateConstPtr<Impl> m_impl;
+	NETWORK_EXPORT static std::unique_ptr<AbstractDownloader> Create();
 };
 
 } // namespace HomeCompa::Network

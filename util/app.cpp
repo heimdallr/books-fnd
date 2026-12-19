@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include <QFile>
+#include <QStandardPaths>
 #include <QString>
 
 #include "platform/PlatformUtil.h"
@@ -29,23 +30,47 @@ const InstallerDescription& GetDefaultInstallerDescription(const Platform::IPlat
 	return *it;
 }
 
+class Application final : public AbstractApplication
+{
+public:
+	const InstallerDescription& GetInstallerDescription() const override
+	{
+		Platform::PlatformUtilProvider platformUtilProvider;
+
+		const auto fileNamePortable = QString("%1/installer_mode").arg(QCoreApplication::applicationDirPath());
+		QFile      file(QString("%1/installer_mode").arg(QCoreApplication::applicationDirPath()));
+		if (!file.open(QIODevice::ReadOnly))
+			return GetDefaultInstallerDescription(platformUtilProvider);
+
+		const auto bytes = QString::fromUtf8(file.readAll());
+		PLOGD << "Installer mode: " << bytes;
+		const auto it = std::ranges::find_if(MODES, [&](const auto& item) {
+			return bytes.startsWith(item.name, Qt::CaseInsensitive);
+		});
+		return it != std::end(MODES) ? *it : GetDefaultInstallerDescription(platformUtilProvider);
+	}
+
+	QString AppFilePath() const override
+	{
+		return QCoreApplication::applicationFilePath();
+	}
+
+	void AppExit(const int code) const override
+	{
+		return QCoreApplication::exit(code);
+	}
+
+	QString GetTemporaryDir() const override
+	{
+		return QStandardPaths::writableLocation(QStandardPaths::TempLocation);
+	}
+};
+
 } // namespace
 
-const InstallerDescription& GetInstallerDescription()
+std::unique_ptr<AbstractApplication> AbstractApplication::Create()
 {
-	Platform::PlatformUtilProvider platformUtilProvider;
-
-	const auto fileNamePortable = QString("%1/installer_mode").arg(QCoreApplication::applicationDirPath());
-	QFile      file(QString("%1/installer_mode").arg(QCoreApplication::applicationDirPath()));
-	if (!file.open(QIODevice::ReadOnly))
-		return GetDefaultInstallerDescription(platformUtilProvider);
-
-	const auto bytes = QString::fromUtf8(file.readAll());
-	PLOGD << "Installer mode: " << bytes;
-	const auto it = std::ranges::find_if(MODES, [&](const auto& item) {
-		return bytes.startsWith(item.name, Qt::CaseInsensitive);
-	});
-	return it != std::end(MODES) ? *it : GetDefaultInstallerDescription(platformUtilProvider);
+	return std::make_unique<Application>();
 }
 
 } // namespace HomeCompa::Util

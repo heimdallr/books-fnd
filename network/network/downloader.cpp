@@ -6,16 +6,20 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 
+#include "logic/Annotation/AnnotationController.h"
+
 #include "log.h"
 
 using namespace HomeCompa::Network;
 
-class Downloader::Impl
+namespace {
+
+class Downloader final : public AbstractDownloader
 {
-	NON_COPY_MOVABLE(Impl)
+	NON_COPY_MOVABLE(Downloader)
 
 public:
-	Impl()
+	Downloader()
 	{
 		QObject::connect(&m_manager, &QNetworkAccessManager::finished, &m_manager, [](QNetworkReply* reply) {
 			reply->deleteLater();
@@ -30,16 +34,22 @@ public:
 			reply->ignoreSslErrors(errors);
 		});
 #endif
+
+		PLOGV << "Downloader created";
 	}
 
-	~Impl()
+	~Downloader() override
 	{
 		m_replies.clear();
+		PLOGV << "Downloader destroyed";
 	}
 
 public:
-	size_t Download(const QNetworkRequest& request, QIODevice& io, OnFinish callback, OnProgress progress)
+	size_t Download(const QString& url, QIODevice& io, OnFinish callback, OnProgress progress, const Headers& headers) override
 	{
+		QNetworkRequest request(url);
+		headers.SetToRequest(request);
+
 		auto*      reply = m_manager.get(request);
 		const auto id    = ++m_id;
 		m_replies.try_emplace(reply, std::make_tuple(id, QNetworkReply::NetworkError::NoError, QString {}));
@@ -55,7 +65,10 @@ public:
 		});
 
 		QObject::connect(reply, &QNetworkReply::readyRead, &m_manager, [&, reply] {
-			io.write(reply->readAll());
+			if (const auto bytes = reply->readAll(); io.write(bytes) != bytes.size())
+			{
+				PLOGE << "write error";
+			}
 		});
 
 		QObject::connect(reply, &QNetworkReply::errorOccurred, &m_manager, [&, reply, url = request.url().toString()](const QNetworkReply::NetworkError code) {
@@ -86,19 +99,9 @@ private:
 	QNetworkAccessManager                                                                        m_manager;
 };
 
-Downloader::Downloader()
-{
-	PLOGV << "Downloader created";
-}
+} // namespace
 
-Downloader::~Downloader()
+std::unique_ptr<AbstractDownloader> AbstractDownloader::Create()
 {
-	PLOGV << "Downloader destroyed";
-}
-
-size_t Downloader::Download(const QString& url, QIODevice& io, OnFinish callback, OnProgress progress, const Headers& headers)
-{
-	QNetworkRequest request(url);
-	headers.SetToRequest(request);
-	return m_impl->Download(request, io, std::move(callback), std::move(progress));
+	return std::make_unique<Downloader>();
 }
