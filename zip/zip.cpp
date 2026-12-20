@@ -230,8 +230,8 @@ public:
 	}
 
 private:
-	PropagateConstPtr<IArchive>  m_zip;
-	PropagateConstPtr<IFile> m_file;
+	PropagateConstPtr<IArchive> m_zip;
+	PropagateConstPtr<IFile>    m_file;
 };
 
 bool Zip::IsArchive(const QString& filename)
