@@ -1,6 +1,12 @@
 #pragma once
 
 #include <memory>
+#include <string_view>
+
+#include <QStringView>
+
+#include "database/interface/ICommand.h"
+#include "database/interface/IQuery.h"
 
 namespace HomeCompa::DB {
 
