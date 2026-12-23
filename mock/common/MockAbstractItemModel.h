@@ -42,4 +42,4 @@ public:
 
 static_assert(!std::is_abstract_v<MockAbstractItemModel>, "MockAbstractItemModel is abstract!");
 
-}
+} // namespace HomeCompa::Test
