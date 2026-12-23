@@ -21,6 +21,23 @@ public:
 	{
 		return createIndex(row, column, adata);
 	}
+
+	void OnModelReset()
+	{
+		beginResetModel();
+		endResetModel();
+	}
+
+	void OnDataChanged(const QModelIndex& topLeft, const QModelIndex& bottomRight, const QVector<int>& roles)
+	{
+		emit dataChanged(topLeft, bottomRight, roles);
+	}
+
+	void OnRowsInserted(const QModelIndex& parent, const int first, const int last)
+	{
+		beginInsertRows(parent, first, last);
+		endInsertRows();
+	}
 };
 
 static_assert(!std::is_abstract_v<MockAbstractItemModel>, "MockAbstractItemModel is abstract!");
