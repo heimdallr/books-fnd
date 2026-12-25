@@ -10,6 +10,7 @@ class MockApplication : public IApplication
 {
 public:
 	MOCK_METHOD(const InstallerDescription&, GetInstallerDescription, (), (const, override));
+	MOCK_METHOD(QStringList, GetCommandLine, (), (const, override));
 	MOCK_METHOD(QString, GetTemporaryDir, (), (const, override));
 	MOCK_METHOD(QString, AppFilePath, (), (const, override));
 	MOCK_METHOD(void, AppExit, (int code), (const, override));

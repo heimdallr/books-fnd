@@ -2,9 +2,9 @@
 
 #include <memory>
 
-#include "export/util.h"
+#include <QStringList>
 
-class QString;
+#include "export/util.h"
 
 namespace HomeCompa::Util {
 
@@ -37,6 +37,7 @@ class IApplication // NOLINT(cppcoreguidelines-special-member-functions)
 public:
 	virtual ~IApplication()                                                           = default;
 	[[nodiscard]] virtual const InstallerDescription& GetInstallerDescription() const = 0;
+	[[nodiscard]] virtual QStringList                 GetCommandLine() const          = 0;
 	[[nodiscard]] virtual QString                     GetTemporaryDir() const         = 0;
 	[[nodiscard]] virtual QString                     AppFilePath() const             = 0;
 	virtual void                                      AppExit(int code = 0) const     = 0;

@@ -50,6 +50,11 @@ public:
 		return it != std::end(MODES) ? *it : GetDefaultInstallerDescription(platformUtilProvider);
 	}
 
+	QStringList GetCommandLine() const override
+	{
+		return QCoreApplication::arguments();
+	}
+
 	QString AppFilePath() const override
 	{
 		return QCoreApplication::applicationFilePath();
