@@ -460,12 +460,21 @@ public:
 private: // IArchive
 	bool Write(const IZipFileProvider& zipFileProvider) override
 	{
-		AddFiles(zipFileProvider);
-		m_archive->compressTo(m_filename.toBit7zString());
-		UpdateFileList();
-		m_progress->OnDone();
+		try
+		{
+			AddFiles(zipFileProvider);
+			m_archive->compressTo(m_filename.toBit7zString());
+			UpdateFileList();
+			m_progress->OnDone();
 
-		return true;
+			return true;
+		}
+		catch (const std::exception& ex)
+		{
+			PLOGW << ex.what();
+		}
+
+		return false;
 	}
 
 	bool Remove(const std::vector<QString>& fileNames) override
@@ -541,13 +550,22 @@ public:
 private: // IArchive
 	bool Write(const IZipFileProvider& zipFileProvider) override
 	{
-		AddFiles(zipFileProvider);
-		const auto stream = QStdOStream::create(m_stream);
-		m_archive->compressTo(*stream);
-		UpdateFileList();
-		m_progress->OnDone();
+		try
+		{
+			AddFiles(zipFileProvider);
+			const auto stream = QStdOStream::create(m_stream);
+			m_archive->compressTo(*stream);
+			UpdateFileList();
+			m_progress->OnDone();
 
-		return true;
+			return true;
+		}
+		catch (const std::exception& ex)
+		{
+			PLOGW << ex.what();
+		}
+
+		return false;
 	}
 
 private:

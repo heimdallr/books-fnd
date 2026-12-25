@@ -150,6 +150,31 @@ private:
 
 } // namespace
 
+bool IZip::IsArchive(const QString& filename)
+{
+	return SevenZip::Archive::IsArchive(filename);
+}
+
+QStringList IZip::GetTypes()
+{
+	return SevenZip::Archive::GetTypes();
+}
+
+Zip::Format IZip::FormatFromString(const QString& str)
+{
+	return FindSecond(ZIP_FORMATS, str.toStdString().data(), PszComparerCaseInsensitive {});
+}
+
+QString IZip::FormatToString(const Format format)
+{
+	return FindFirst(ZIP_FORMATS, format);
+}
+
+std::shared_ptr<IZipFileController> IZip::CreateZipFileController()
+{
+	return std::make_shared<ZipFileController>();
+}
+
 class Zip::Impl
 {
 public:
@@ -234,16 +259,6 @@ private:
 	PropagateConstPtr<IFile>    m_file;
 };
 
-bool Zip::IsArchive(const QString& filename)
-{
-	return SevenZip::Archive::IsArchive(filename);
-}
-
-QStringList Zip::GetTypes()
-{
-	return SevenZip::Archive::GetTypes();
-}
-
 Zip::Zip(const QString& filename, std::shared_ptr<ProgressCallback> progress)
 	: m_impl(std::make_unique<Impl>(filename, std::move(progress)))
 {
@@ -316,21 +331,6 @@ const QDateTime& Zip::GetFileTime(const QString& filename) const
 size_t Zip::GetFileIndex(const QString& filename) const
 {
 	return m_impl->GetFileIndex(filename);
-}
-
-Zip::Format Zip::FormatFromString(const QString& str)
-{
-	return FindSecond(ZIP_FORMATS, str.toStdString().data(), PszComparerCaseInsensitive {});
-}
-
-QString Zip::FormatToString(const Format format)
-{
-	return FindFirst(ZIP_FORMATS, format);
-}
-
-std::shared_ptr<IZipFileController> Zip::CreateZipFileController()
-{
-	return std::make_shared<ZipFileController>();
 }
 
 std::ostream& operator<<(std::ostream& stream, const Zip::Format format)

@@ -31,6 +31,15 @@ public:
 	static constexpr auto INVALID_INDEX = ZipDetails::INVALID_INDEX;
 
 public:
+	ZIP_EXPORT static std::shared_ptr<IZipFileController> CreateZipFileController();
+
+	ZIP_EXPORT static Format  FormatFromString(const QString& str);
+	ZIP_EXPORT static QString FormatToString(Format format);
+
+	ZIP_EXPORT static bool        IsArchive(const QString& filename);
+	ZIP_EXPORT static QStringList GetTypes();
+
+public:
 	virtual ~IZip() = default;
 
 public:
@@ -52,16 +61,6 @@ public:
 
 class ZIP_EXPORT Zip final : public IZip
 {
-public:
-	static Format  FormatFromString(const QString& str);
-	static QString FormatToString(Format format);
-
-	static std::shared_ptr<IZipFileController> CreateZipFileController();
-
-public:
-	static bool        IsArchive(const QString& filename);
-	static QStringList GetTypes();
-
 public:
 	explicit Zip(const QString& filename, std::shared_ptr<ProgressCallback> progress = {});
 	explicit Zip(QIODevice& stream, std::shared_ptr<ProgressCallback> progress = {});
