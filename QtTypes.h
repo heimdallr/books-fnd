@@ -1,5 +1,7 @@
 #pragma once
 
+#include <qnamespace.h>
+
 #include <ranges>
 #include <set>
 #include <unordered_set>
@@ -145,6 +147,7 @@ inline void Resize(QStringList& list, const qsizetype_t size)
 
 Q_DECLARE_METATYPE(std::set<QString>)
 Q_DECLARE_METATYPE(std::unordered_set<QString>)
+Q_DECLARE_METATYPE(Qt::AlignmentFlag)
 
 #else
 	#error unsupported qt version
