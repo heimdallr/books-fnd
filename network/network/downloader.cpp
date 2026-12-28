@@ -6,7 +6,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 
-#include "logic/Annotation/AnnotationController.h"
+#include "fnd/NonCopyMovable.h"
 
 #include "log.h"
 
