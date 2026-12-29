@@ -322,7 +322,7 @@ public:
 private: // ISettings
 	[[nodiscard]] QVariant Get(const QString& key, const QVariant& defaultValue = {}) const override
 	{
-		std::lock_guard lock(m_mutex);
+		std::unique_lock lock(m_mutex);
 		if (auto value = m_settings.value(key); value.isValid())
 			return value;
 		return defaultValue;
@@ -330,7 +330,7 @@ private: // ISettings
 
 	QVariant Get(const QString& key, const std::function<QVariant()>& defaultValueGetter) const override
 	{
-		std::lock_guard lock(m_mutex);
+		std::unique_lock lock(m_mutex);
 		if (auto value = m_settings.value(key); value.isValid())
 			return value;
 		return defaultValueGetter();
@@ -341,7 +341,7 @@ private: // ISettings
 		if (Get(key) == value)
 			return false;
 
-		std::lock_guard lock(m_mutex);
+		std::unique_lock lock(m_mutex);
 		m_settings.setValue(key, value);
 		Perform(&ISettingsObserver::HandleValueChanged, key, std::cref(value));
 
@@ -353,7 +353,7 @@ private: // ISettings
 
 	[[nodiscard]] bool HasKey(const QString& key) const override
 	{
-		std::lock_guard lock(m_mutex);
+		std::unique_lock lock(m_mutex);
 		return m_settings.contains(key);
 	}
 
@@ -370,7 +370,7 @@ private: // ISettings
 
 	[[nodiscard]] QStringList GetKeys(const QString& prefix) const override
 	{
-		std::lock_guard lock(m_mutex);
+		std::unique_lock lock(m_mutex);
 		if (prefix.isEmpty())
 			return m_settings.childKeys();
 
@@ -387,7 +387,7 @@ private: // ISettings
 
 	[[nodiscard]] QStringList GetGroups(const QString& prefix) const override
 	{
-		std::lock_guard lock(m_mutex);
+		std::unique_lock lock(m_mutex);
 		if (prefix.isEmpty())
 			return m_settings.childGroups();
 
@@ -412,7 +412,7 @@ private: // ISettings
 		if (key.isEmpty())
 			return;
 
-		std::lock_guard lock(m_mutex);
+		std::unique_lock lock(m_mutex);
 		if (!m_settings.contains(key) && !HasGroup(key))
 			return;
 
@@ -425,7 +425,7 @@ private: // ISettings
 		QFile::remove(path);
 		Settings dst(path);
 
-		std::lock_guard lock(m_mutex);
+		std::unique_lock lock(m_mutex);
 		if (prefix.isEmpty())
 			return Copy(dst, *this);
 
@@ -445,7 +445,7 @@ private: // ISettings
 		assert(QFile::exists(path));
 		const Settings src(path);
 
-		std::lock_guard lock(m_mutex);
+		std::unique_lock lock(m_mutex);
 		if (prefix.isEmpty())
 			return Copy(*this, src);
 

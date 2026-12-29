@@ -70,7 +70,7 @@ private: // Util::IExecutor
 	{
 		const auto id = task.id;
 		{
-			std::lock_guard lock(m_tasksGuard);
+			std::unique_lock lock(m_tasksGuard);
 			if (!priority)
 				priority = 1024;
 			else if (displace)

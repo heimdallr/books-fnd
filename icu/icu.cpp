@@ -76,7 +76,7 @@ private: // IDecoder
 private:
 	icu::UnicodeString DecodeImpl(const std::string_view src) const
 	{
-		std::lock_guard lock(m_guard);
+		std::unique_lock lock(m_guard);
 
 		UErrorCode         status = U_ZERO_ERROR;
 		icu::UnicodeString uStr(src.data(), static_cast<int32_t>(src.size()), m_decoder, status);

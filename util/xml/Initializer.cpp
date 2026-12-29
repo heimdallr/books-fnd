@@ -18,14 +18,14 @@ int64_t    g_counter { 0 };
 
 XMLPlatformInitializer::XMLPlatformInitializer()
 {
-	std::lock_guard lock(g_xercescGuard);
+	std::unique_lock lock(g_xercescGuard);
 	if (g_counter++ == 0)
 		xercesc::XMLPlatformUtils::Initialize();
 }
 
 XMLPlatformInitializer::~XMLPlatformInitializer()
 {
-	std::lock_guard lock(g_xercescGuard);
+	std::unique_lock lock(g_xercescGuard);
 	if (--g_counter == 0)
 		xercesc::XMLPlatformUtils::Terminate();
 }
