@@ -24,11 +24,8 @@ std::string CheckForAppend(QString path)
 {
 	const QFileInfo fileInfo(path);
 	for (int i = 0;; path = fileInfo.dir().filePath(QString("%1_%2.%3").arg(fileInfo.completeBaseName()).arg(++i).arg(fileInfo.suffix())))
-	{
-		QFile file(path);
-		if (file.open(QIODevice::WriteOnly | QIODevice::Append))
+		if (QFile file(path); file.open(QIODevice::WriteOnly | QIODevice::Append))
 			break;
-	}
 
 	return path.toStdString();
 }
@@ -36,7 +33,7 @@ std::string CheckForAppend(QString path)
 template <class Formatter>
 class ConsoleAppender : public plog::IAppender
 {
-private:
+private: // plog::IAppender
 	void write(const plog::Record& record) override
 	{
 		(record.getSeverity() < plog::Severity::warning ? m_cerr : m_cout) << Formatter::format(record);
@@ -52,10 +49,55 @@ private:
 #endif
 };
 
+class StubAppender : public plog::IAppender
+{
+private: // plog::IAppender
+	void write(const plog::Record&) override
+	{
+	}
+};
+
+struct ConsoleTxtFormatter
+{
+	static plog::util::nstring format(const plog::Record& record)
+	{
+		tm t;
+		plog::util::localtime_s(&t, &record.getTime().time);
+
+		plog::util::nostringstream ss;
+		ss << t.tm_year + 1900 << "-" << std::setfill(PLOG_NSTR('0')) << std::setw(2) << t.tm_mon + 1 << PLOG_NSTR("-") << std::setfill(PLOG_NSTR('0')) << std::setw(2) << t.tm_mday << PLOG_NSTR(" ");
+		ss << std::setfill(PLOG_NSTR('0')) << std::setw(2) << t.tm_hour << PLOG_NSTR(":") << std::setfill(PLOG_NSTR('0')) << std::setw(2) << t.tm_min << PLOG_NSTR(":") << std::setfill(PLOG_NSTR('0'))
+		   << std::setw(2) << t.tm_sec << PLOG_NSTR(".") << std::setfill(PLOG_NSTR('0')) << std::setw(3) << static_cast<int>(record.getTime().millitm) << PLOG_NSTR(" ");
+		ss << std::setfill(PLOG_NSTR(' ')) << std::setw(1) << severityToString(record.getSeverity())[0] << PLOG_NSTR(" ");
+		ss << PLOG_NSTR("[") << std::setfill(PLOG_NSTR('0')) << std::setw(6) << record.getTid() % 1000000 << PLOG_NSTR("] ");
+		ss << PLOG_NSTR("[") << func(record.getFunc()) << PLOG_NSTR("#") << record.getLine() << PLOG_NSTR("] ");
+		ss << record.getMessage() << PLOG_NSTR("\n");
+
+		return ss.str();
+	}
+
+	static const char* func(const std::string_view src)
+	{
+		auto pos = src.rfind("::");
+		if (pos == std::string_view::npos)
+			return src.data();
+
+		const auto src1 = src.substr(0, pos);
+		pos             = src1.rfind("::");
+		if (pos == std::string_view::npos)
+			return src.data();
+
+		return src.substr(pos + 2).data();
+	}
+};
+
 std::unique_ptr<plog::IAppender> CreateAppender(QString path)
 {
 	if (path == LoggingInitializer::CONSOLE)
-		return std::make_unique<ConsoleAppender<plog::TxtFormatter>>();
+		return std::make_unique<ConsoleAppender<ConsoleTxtFormatter>>();
+
+	if (path == LoggingInitializer::STUB)
+		return std::make_unique<StubAppender>();
 
 	if (path.isEmpty())
 		path = DEFAULT_LOG_PATH;

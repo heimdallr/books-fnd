@@ -17,6 +17,7 @@ class LOGGING_EXPORT LoggingInitializer final
 
 public:
 	static constexpr auto CONSOLE = "console";
+	static constexpr auto STUB    = "stub";
 
 	static QString AddLogFileOption(QCommandLineParser& parser, QString defaultPath);
 
